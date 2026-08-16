@@ -1,0 +1,10 @@
+pandas
+scikit-learn
+joblib
+streamlit
+torch
+torchvision
+matplotlib
+seaborn
+kaggle
+Pillow

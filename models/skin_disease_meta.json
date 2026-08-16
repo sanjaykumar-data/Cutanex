@@ -1,0 +1,23 @@
+{
+  "class_names": [
+    "BA- cellulitis",
+    "BA-impetigo",
+    "FU-athlete-foot",
+    "FU-nail-fungus",
+    "FU-ringworm",
+    "PA-cutaneous-larva-migrans",
+    "VI-chickenpox",
+    "VI-shingles"
+  ],
+  "class_name_map": {
+    "BA- cellulitis": "Cellulitis",
+    "BA-impetigo": "Impetigo",
+    "FU-athlete-foot": "Athlete Foot",
+    "FU-nail-fungus": "Nail Fungus",
+    "FU-ringworm": "Ringworm",
+    "PA-cutaneous-larva-migrans": "Cutaneous Larva Migrans",
+    "VI-chickenpox": "Chickenpox",
+    "VI-shingles": "Shingles"
+  },
+  "image_size": 64
+}

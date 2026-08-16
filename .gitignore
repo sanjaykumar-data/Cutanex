@@ -1,0 +1,25 @@
+# Node
+node_modules/
+dist/
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+env/
+venv/
+*.db
+cutanex.db
+
+# Large Files & Data
+data/
+*.zip
+*.pt
+*.pth
+*.npz
+
+# OS
+.DS_Store
+Thumbs.db

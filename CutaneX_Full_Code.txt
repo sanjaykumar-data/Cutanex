@@ -1,0 +1,641 @@
+# CutaneX: Full Project Source Code
+
+This document contains the complete, upgraded source code for the CutaneX (Skin Disease Diagnostics) application, split into its logical architecture components: the **FastAPI Backend**, the **Machine Learning Inference Logic**, and the **React + Vite Frontend**.
+
+---
+
+## 1. FastAPI Backend (`api.py`)
+This file wraps the machine learning logic into a secure, RESTful API that the React frontend can communicate with.
+
+```python
+import io
+from fastapi import FastAPI, UploadFile, File
+from fastapi.middleware.cors import CORSMiddleware
+from predict import predict_from_image, predict_disease
+from pydantic import BaseModel
+from typing import Dict
+from PIL import Image
+
+app = FastAPI(title="CutaneX Diagnostics API")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+class SymptomPayload(BaseModel):
+    itching: int = 0
+    rash: int = 0
+    skin_peeling: int = 0
+    dry_skin: int = 0
+    fever: int = 0
+    redness: int = 0
+    blisters: int = 0
+    pain: int = 0
+    spreading: int = 0
+    odor: int = 0
+    scaling: int = 0
+    swelling: int = 0
+
+@app.post("/api/predict/image")
+async def analyze_image(file: UploadFile = File(...)):
+    contents = await file.read()
+    image = Image.open(io.BytesIO(contents)).convert('RGB')
+    result = predict_from_image(image)
+    if result:
+        return result
+    return {"error": "Prediction failed."}
+
+@app.post("/api/predict/symptoms")
+async def analyze_symptoms(payload: Dict[str, int]):
+    prediction = predict_disease(payload)
+    if prediction:
+        return {"prediction": prediction}
+    return {"error": "Symptom prediction failed."}
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("api:app", host="0.0.0.0", port=8000, reload=True)
+```
+
+---
+
+## 2. Machine Learning Logic (`predict.py`)
+This file handles the pure-NumPy neural network forward pass (bypassing PyTorch DLLs) and the Random Forest symptom prediction.
+
+```python
+"""
+predict.py — Pure NumPy/PIL inference. Zero torch or DLL dependencies.
+Uses extracted .npz weights + NumPy CNN for image classification.
+Uses joblib Random Forest for symptom prediction.
+"""
+import os, json
+import numpy as np
+import joblib
+import pandas as pd
+from PIL import Image
+
+BASE_DIR  = os.path.dirname(os.path.abspath(__file__))
+NPZ_PATH  = os.path.join(BASE_DIR, 'models', 'skin_disease_weights.npz')
+META_PATH = os.path.join(BASE_DIR, 'models', 'skin_disease_meta.json')
+
+# ═══════════════════════════════════════════════════════════
+# NumPy CNN forward pass
+# ═══════════════════════════════════════════════════════════
+
+def _relu(x):
+    return np.maximum(0, x)
+
+def _conv2d(x, W, b, padding=1):
+    F, C, kH, kW = W.shape
+    if padding > 0:
+        x = np.pad(x, ((0,0),(padding,padding),(padding,padding)), mode='constant')
+    Hout = x.shape[1] - kH + 1
+    Wout = x.shape[2] - kW + 1
+    out  = np.zeros((F, Hout, Wout), dtype=np.float32)
+    for f in range(F):
+        for c in range(C):
+            for i in range(kH):
+                for j in range(kW):
+                    out[f] += W[f,c,i,j] * x[c, i:i+Hout, j:j+Wout]
+        out[f] += b[f]
+    return out
+
+def _batch_norm(x, gamma, beta, running_mean, running_var, eps=1e-5):
+    if x.ndim == 3:
+        rm = running_mean[:, None, None]
+        rv = running_var[:, None, None]
+        g  = gamma[:, None, None]
+        b  = beta[:, None, None]
+    else:
+        rm, rv, g, b = running_mean, running_var, gamma, beta
+    return g * (x - rm) / np.sqrt(rv + eps) + b
+
+def _maxpool2d(x, k=2, stride=2):
+    C, H, W = x.shape
+    Ho, Wo  = H // stride, W // stride
+    out     = np.zeros((C, Ho, Wo), dtype=np.float32)
+    for i in range(Ho):
+        for j in range(Wo):
+            out[:, i, j] = x[:, i*stride:i*stride+k, j*stride:j*stride+k].max(axis=(1,2))
+    return out
+
+def _linear(x, W, b):
+    return W @ x + b
+
+def _softmax(x):
+    e = np.exp(x - x.max())
+    return e / e.sum()
+
+class NumpyCNN:
+    def __init__(self, weights):
+        w = weights
+        self.f0w  = w['features.0.weight'].astype(np.float32)
+        self.f0b  = w['features.0.bias'].astype(np.float32)
+        self.f1g  = w['features.1.weight'].astype(np.float32)
+        self.f1b  = w['features.1.bias'].astype(np.float32)
+        self.f1rm = w['features.1.running_mean'].astype(np.float32)
+        self.f1rv = w['features.1.running_var'].astype(np.float32)
+
+        self.f3w  = w['features.3.weight'].astype(np.float32)
+        self.f3b  = w['features.3.bias'].astype(np.float32)
+        self.f4g  = w['features.4.weight'].astype(np.float32)
+        self.f4b  = w['features.4.bias'].astype(np.float32)
+        self.f4rm = w['features.4.running_mean'].astype(np.float32)
+        self.f4rv = w['features.4.running_var'].astype(np.float32)
+
+        self.f8w  = w['features.8.weight'].astype(np.float32)
+        self.f8b  = w['features.8.bias'].astype(np.float32)
+        self.f9g  = w['features.9.weight'].astype(np.float32)
+        self.f9b  = w['features.9.bias'].astype(np.float32)
+        self.f9rm = w['features.9.running_mean'].astype(np.float32)
+        self.f9rv = w['features.9.running_var'].astype(np.float32)
+
+        self.f11w  = w['features.11.weight'].astype(np.float32)
+        self.f11b  = w['features.11.bias'].astype(np.float32)
+        self.f12g  = w['features.12.weight'].astype(np.float32)
+        self.f12b  = w['features.12.bias'].astype(np.float32)
+        self.f12rm = w['features.12.running_mean'].astype(np.float32)
+        self.f12rv = w['features.12.running_var'].astype(np.float32)
+
+        self.f16w  = w['features.16.weight'].astype(np.float32)
+        self.f16b  = w['features.16.bias'].astype(np.float32)
+        self.f17g  = w['features.17.weight'].astype(np.float32)
+        self.f17b  = w['features.17.bias'].astype(np.float32)
+        self.f17rm = w['features.17.running_mean'].astype(np.float32)
+        self.f17rv = w['features.17.running_var'].astype(np.float32)
+
+        self.f19w  = w['features.19.weight'].astype(np.float32)
+        self.f19b  = w['features.19.bias'].astype(np.float32)
+        self.f20g  = w['features.20.weight'].astype(np.float32)
+        self.f20b  = w['features.20.bias'].astype(np.float32)
+        self.f20rm = w['features.20.running_mean'].astype(np.float32)
+        self.f20rv = w['features.20.running_var'].astype(np.float32)
+
+        self.f24w  = w['features.24.weight'].astype(np.float32)
+        self.f24b  = w['features.24.bias'].astype(np.float32)
+        self.f25g  = w['features.25.weight'].astype(np.float32)
+        self.f25b  = w['features.25.bias'].astype(np.float32)
+        self.f25rm = w['features.25.running_mean'].astype(np.float32)
+        self.f25rv = w['features.25.running_var'].astype(np.float32)
+
+        self.c1w  = w['classifier.1.weight'].astype(np.float32)
+        self.c1b  = w['classifier.1.bias'].astype(np.float32)
+        self.c2g  = w['classifier.2.weight'].astype(np.float32)
+        self.c2b  = w['classifier.2.bias'].astype(np.float32)
+        self.c2rm = w['classifier.2.running_mean'].astype(np.float32)
+        self.c2rv = w['classifier.2.running_var'].astype(np.float32)
+
+        self.c5w  = w['classifier.5.weight'].astype(np.float32)
+        self.c5b  = w['classifier.5.bias'].astype(np.float32)
+        self.c8w  = w['classifier.8.weight'].astype(np.float32)
+        self.c8b  = w['classifier.8.bias'].astype(np.float32)
+
+    def forward(self, x):
+        x = _relu(_batch_norm(_conv2d(x, self.f0w, self.f0b), self.f1g, self.f1b, self.f1rm, self.f1rv))
+        x = _relu(_batch_norm(_conv2d(x, self.f3w, self.f3b), self.f4g, self.f4b, self.f4rm, self.f4rv))
+        x = _maxpool2d(x)
+        x = _relu(_batch_norm(_conv2d(x, self.f8w, self.f8b), self.f9g, self.f9b, self.f9rm, self.f9rv))
+        x = _relu(_batch_norm(_conv2d(x, self.f11w, self.f11b), self.f12g, self.f12b, self.f12rm, self.f12rv))
+        x = _maxpool2d(x)
+        x = _relu(_batch_norm(_conv2d(x, self.f16w, self.f16b), self.f17g, self.f17b, self.f17rm, self.f17rv))
+        x = _relu(_batch_norm(_conv2d(x, self.f19w, self.f19b), self.f20g, self.f20b, self.f20rm, self.f20rv))
+        x = _maxpool2d(x)
+        x = _relu(_batch_norm(_conv2d(x, self.f24w, self.f24b), self.f25g, self.f25b, self.f25rm, self.f25rv))
+        x = _maxpool2d(x)
+        x = x.flatten()
+        x = _relu(_batch_norm(_linear(x, self.c1w, self.c1b), self.c2g, self.c2b, self.c2rm, self.c2rv))
+        x = _relu(_linear(x, self.c5w, self.c5b))
+        x = _linear(x, self.c8w, self.c8b)
+        return _softmax(x)
+
+_model = None
+_meta  = None
+
+def _load_model():
+    global _model, _meta
+    if _model is None:
+        if not os.path.exists(NPZ_PATH):
+            raise FileNotFoundError(f"Weights not found: {NPZ_PATH}. Run extract_weights.py first.")
+        weights = dict(np.load(NPZ_PATH))
+        _model  = NumpyCNN(weights)
+        with open(META_PATH) as f:
+            _meta = json.load(f)
+    return _model, _meta
+
+def _preprocess(image_input, image_size=64):
+    if isinstance(image_input, str):
+        image = Image.open(image_input).convert('RGB')
+    else:
+        image = image_input.convert('RGB')
+    image = image.resize((image_size, image_size))
+    arr   = np.array(image, dtype=np.float32) / 255.0
+    arr   = (arr - np.array([0.485, 0.456, 0.406])) / np.array([0.229, 0.224, 0.225])
+    return arr.transpose(2, 0, 1).astype(np.float32)
+
+def predict_from_image(image_input):
+    try:
+        model, meta = _load_model()
+    except FileNotFoundError as e:
+        print(e)
+        return None
+
+    class_names    = meta['class_names']
+    class_name_map = meta.get('class_name_map', {})
+    image_size     = meta.get('image_size', 64)
+
+    arr   = _preprocess(image_input, image_size)
+    probs = model.forward(arr)
+
+    idx   = int(np.argmax(probs))
+    label = class_names[idx]
+    name  = class_name_map.get(label, label)
+    conf  = round(float(probs[idx]) * 100, 2)
+
+    return {
+        'class_label':       label,
+        'class_name':        name,
+        'confidence':        conf,
+        'all_probabilities': {class_names[i]: round(float(probs[i])*100, 2) for i in range(len(class_names))}
+    }
+
+_symptom_model    = None
+_symptom_features = None
+
+def _load_symptom():
+    global _symptom_model, _symptom_features
+    if _symptom_model is None:
+        path = os.path.join(BASE_DIR, 'models', 'disease_model.joblib')
+        data = joblib.load(path)
+        if isinstance(data, dict):
+            _symptom_model    = data['model']
+            _symptom_features = data['features']
+        else:
+            _symptom_model    = data
+            _symptom_features = ['itching','rash','skin_peeling','dry_skin','fever','redness']
+    return _symptom_model, _symptom_features
+
+def predict_disease(symptoms_dict):
+    try:
+        model, features = _load_symptom()
+    except Exception as e:
+        print(f"Symptom model error: {e}")
+        return None
+    row = [symptoms_dict.get(f, 0) for f in features]
+    X   = pd.DataFrame([row], columns=features)
+    return model.predict(X)[0]
+```
+
+---
+
+## 3. React Frontend UI (`frontend/src/App.tsx`)
+This is the primary user interface component. It uses Framer Motion for premium animations and connects to the FastAPI backend.
+
+```tsx
+import { useState, useRef, useCallback } from 'react'
+import { motion, AnimatePresence } from 'motion/react'
+import { Upload, Activity, CheckCircle2, FileText, ActivitySquare, AlertCircle } from 'lucide-react'
+
+const SYMPTOMS = {
+  itching: 'Itching (Pruritus)',
+  rash: 'Rash / Erythema',
+  skin_peeling: 'Skin Peeling',
+  dry_skin: 'Dry Skin',
+  fever: 'Fever',
+  redness: 'Redness',
+  blisters: 'Blisters / Vesicles',
+  pain: 'Pain / Tenderness',
+  spreading: 'Rapid Spreading',
+  odor: 'Unusual Odor',
+  scaling: 'Scaling / Flaking',
+  swelling: 'Swelling (Edema)',
+}
+
+// Framer Motion Variants
+const containerVariants = {
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: { staggerChildren: 0.05, delayChildren: 0.1 } }
+}
+const itemVariants = {
+  hidden: { opacity: 0, y: 15 },
+  show: { opacity: 1, y: 0, transition: { type: 'spring', stiffness: 300, damping: 24 } }
+}
+const pageVariants = {
+  initial: { opacity: 0, y: 10, filter: 'blur(4px)' },
+  animate: { opacity: 1, y: 0, filter: 'blur(0px)', transition: { duration: 0.4, ease: [0.22, 1, 0.36, 1] } },
+  exit: { opacity: 0, y: -10, filter: 'blur(4px)', transition: { duration: 0.3, ease: [0.22, 1, 0.36, 1] } }
+}
+
+export default function App() {
+  const [tab, setTab] = useState<'imaging' | 'symptoms'>('imaging')
+  
+  // Imaging state
+  const [image, setImage] = useState<File | null>(null)
+  const [preview, setPreview] = useState<string | null>(null)
+  const [imageResult, setImageResult] = useState<any>(null)
+  const [loadingImg, setLoadingImg] = useState(false)
+  const [isDragging, setIsDragging] = useState(false)
+  
+  // Symptoms state
+  const [selectedSymptoms, setSelectedSymptoms] = useState<Record<string, boolean>>({})
+  const [symptomResult, setSymptomResult] = useState<any>(null)
+  const [loadingSym, setLoadingSym] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
+  const handleImageUpload = async (file: File) => {
+    setImage(file)
+    setPreview(URL.createObjectURL(file))
+    setLoadingImg(true)
+    setImageResult(null)
+    const formData = new FormData()
+    formData.append('file', file)
+
+    try {
+      const res = await fetch('http://localhost:8000/api/predict/image', {
+        method: 'POST',
+        body: formData
+      })
+      const data = await res.json()
+      setTimeout(() => { setImageResult(data); setLoadingImg(false) }, 800)
+    } catch (e) {
+      console.error(e)
+      setLoadingImg(false)
+    }
+  }
+
+  const handleDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(true) }, [])
+  const handleDragLeave = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragging(false) }, [])
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault()
+    setIsDragging(false)
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) handleImageUpload(e.dataTransfer.files[0])
+  }, [])
+
+  const handleSymptomToggle = (key: string) => {
+    setSelectedSymptoms(prev => ({ ...prev, [key]: !prev[key] }))
+  }
+
+  const analyzeSymptoms = async () => {
+    setLoadingSym(true)
+    setSymptomResult(null)
+    try {
+      const payload: Record<string, number> = {}
+      Object.keys(selectedSymptoms).forEach(k => {
+        payload[k] = selectedSymptoms[k] ? 1 : 0
+      })
+      const res = await fetch('http://localhost:8000/api/predict/symptoms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+      const data = await res.json()
+      setTimeout(() => { setSymptomResult(data); setLoadingSym(false) }, 600)
+    } catch (e) {
+      console.error(e)
+      setLoadingSym(false)
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-background text-foreground flex flex-col items-center py-12 md:py-24 px-6 font-sans selection:bg-foreground selection:text-background overflow-x-hidden">
+      <div className="w-full max-w-5xl">
+        <motion.header 
+          initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+          className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-16"
+        >
+          <div>
+            <div className="flex items-center gap-3 mb-2">
+              <motion.div 
+                initial={{ rotate: -90, scale: 0 }} animate={{ rotate: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 200, damping: 20, delay: 0.2 }}
+                className="w-8 h-8 rounded bg-foreground flex items-center justify-center text-background"
+              >
+                <Activity className="w-5 h-5" />
+              </motion.div>
+              <h1 className="text-3xl font-medium tracking-tight text-foreground">CutaneX</h1>
+            </div>
+            <p className="text-muted-foreground text-sm tracking-wide uppercase">Dermatological Assessment Protocol</p>
+          </div>
+          
+          <div className="flex bg-card border border-border p-1 rounded-xl shadow-sm">
+            {(['imaging', 'symptoms'] as const).map((t) => (
+              <button 
+                key={t} onClick={() => setTab(t)}
+                className={`relative px-5 py-2 text-sm font-medium rounded-lg transition-colors ${tab === t ? 'text-background' : 'text-muted-foreground hover:text-foreground'}`}
+              >
+                {tab === t && (
+                  <motion.div layoutId="tab-pill" className="absolute inset-0 bg-foreground rounded-lg shadow-sm" transition={{ type: "spring", stiffness: 400, damping: 30 }} />
+                )}
+                <span className="relative z-10 flex items-center gap-2">
+                  {t === 'imaging' ? <FileText className="w-4 h-4" /> : <ActivitySquare className="w-4 h-4" />}
+                  {t === 'imaging' ? 'Visual Scan' : 'Symptom Matrix'}
+                </span>
+              </button>
+            ))}
+          </div>
+        </motion.header>
+
+        <AnimatePresence mode="wait">
+          {tab === 'imaging' && (
+            <motion.div key="imaging" variants={pageVariants} initial="initial" animate="animate" exit="exit" className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <motion.div 
+                whileHover={{ scale: 0.995 }} whileTap={{ scale: 0.98 }}
+                className={`relative bg-card border rounded-2xl p-8 flex flex-col items-center justify-center min-h-[450px] cursor-pointer transition-colors overflow-hidden group ${isDragging ? 'border-foreground bg-muted' : 'border-border hover:border-muted-foreground/40'}`}
+                onClick={() => fileInputRef.current?.click()} onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
+              >
+                <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={(e) => e.target.files?.[0] && handleImageUpload(e.target.files[0])} />
+                <AnimatePresence mode="wait">
+                  {preview ? (
+                    <motion.div key="preview" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} className="relative w-full h-full flex flex-col items-center justify-center">
+                      <img src={preview} alt="Scan" className="max-h-[350px] w-full object-cover rounded-xl shadow-lg z-10" />
+                      <AnimatePresence>
+                        {loadingImg && (
+                          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="absolute inset-0 z-20 rounded-xl overflow-hidden pointer-events-none bg-background/20 backdrop-blur-[2px]">
+                            <motion.div initial={{ top: '-10%' }} animate={{ top: '110%' }} transition={{ repeat: Infinity, duration: 1.5, ease: "linear" }} className="absolute left-0 w-full h-1 bg-foreground shadow-[0_0_15px_3px_rgba(255,255,255,0.7)]" />
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </motion.div>
+                  ) : (
+                    <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex flex-col items-center text-center z-10">
+                      <motion.div animate={isDragging ? { y: -10, scale: 1.1 } : { y: 0, scale: 1 }} className="w-16 h-16 rounded-2xl bg-muted flex items-center justify-center mb-6 border border-border group-hover:bg-background transition-colors shadow-sm">
+                        <Upload className={`w-7 h-7 transition-colors ${isDragging ? 'text-foreground' : 'text-muted-foreground'}`} />
+                      </motion.div>
+                      <span className="text-base font-medium mb-2 text-foreground">Upload visual scan</span>
+                      <span className="text-sm text-muted-foreground max-w-[200px]">Drag and drop your image, or click to browse files.</span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </motion.div>
+
+              <div className="bg-card border border-border rounded-2xl p-8 lg:p-10 flex flex-col relative overflow-hidden">
+                <div className="flex items-center justify-between mb-8 pb-4 border-b border-border">
+                  <h3 className="text-sm font-medium text-foreground">Assessment Results</h3>
+                  {loadingImg && <span className="text-xs uppercase tracking-widest text-muted-foreground animate-pulse">Analyzing</span>}
+                </div>
+                <AnimatePresence mode="wait">
+                  {loadingImg ? (
+                    <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1 flex flex-col items-center justify-center">
+                      <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 2, ease: "linear" }} className="mb-4">
+                        <Activity className="w-8 h-8 text-muted-foreground" />
+                      </motion.div>
+                    </motion.div>
+                  ) : imageResult ? (
+                    <motion.div key="result" variants={containerVariants} initial="hidden" animate="show" className="flex-1 flex flex-col">
+                      <motion.div variants={itemVariants} className="flex items-center justify-between mb-2">
+                        <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5" /> Primary Finding</span>
+                        <span className="text-xs font-mono bg-foreground text-background px-2 py-0.5 rounded-md font-bold">{imageResult.confidence}%</span>
+                      </motion.div>
+                      <motion.h2 variants={itemVariants} className="text-4xl lg:text-5xl font-medium tracking-tight mb-10 text-foreground">{imageResult.class_name}</motion.h2>
+                      <motion.div variants={itemVariants} className="mt-auto">
+                        <h4 className="text-xs text-muted-foreground uppercase tracking-widest mb-5 flex items-center gap-2">Differential Breakdown</h4>
+                        <div className="space-y-5">
+                          {Object.entries(imageResult.all_probabilities).sort((a: any, b: any) => b[1] - a[1]).slice(0, 4).map(([label, prob]: any, idx) => (
+                            <div key={label} className="text-sm group">
+                              <div className="flex justify-between mb-2">
+                                <span className={idx === 0 ? "text-foreground font-medium" : "text-muted-foreground group-hover:text-foreground transition-colors"}>{label}</span>
+                                <span className="font-mono text-muted-foreground text-xs">{prob}%</span>
+                              </div>
+                              <div className="w-full bg-muted rounded-full h-1 overflow-hidden">
+                                <motion.div initial={{ width: 0 }} animate={{ width: `${prob}%` }} transition={{ duration: 1, ease: [0.22, 1, 0.36, 1], delay: idx * 0.1 + 0.3 }} className={`h-full rounded-full ${idx === 0 ? 'bg-foreground' : 'bg-border'}`} />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </motion.div>
+                    </motion.div>
+                  ) : (
+                    <motion.div key="no-data" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex-1 flex items-center justify-center">
+                      <div className="text-center">
+                        <AlertCircle className="w-8 h-8 text-border mx-auto mb-3" />
+                        <span className="text-sm text-muted-foreground">Awaiting visual input</span>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            </motion.div>
+          )}
+
+          {tab === 'symptoms' && (
+            <motion.div key="symptoms" variants={pageVariants} initial="initial" animate="animate" exit="exit" className="bg-card border border-border rounded-2xl p-8 lg:p-12 shadow-sm">
+              <div className="mb-10">
+                <h3 className="text-xl font-medium mb-2 text-foreground">Symptom Matrix</h3>
+                <p className="text-muted-foreground text-sm">Select all currently presenting clinical indicators.</p>
+              </div>
+              <motion.div variants={containerVariants} initial="hidden" animate="show" className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 lg:gap-4 mb-12">
+                {Object.entries(SYMPTOMS).map(([key, label]) => {
+                  const isActive = selectedSymptoms[key]
+                  return (
+                    <motion.button
+                      variants={itemVariants} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} key={key} onClick={() => handleSymptomToggle(key)}
+                      className={`relative overflow-hidden text-left px-5 py-4 rounded-xl text-sm transition-all duration-300 border shadow-sm ${isActive ? 'bg-foreground text-background border-foreground' : 'bg-muted border-border text-muted-foreground hover:border-muted-foreground/40 hover:text-foreground hover:bg-background'}`}
+                    >
+                      {isActive && <motion.div layoutId={`sym-pulse-${key}`} className="absolute inset-0 bg-white/10" initial={{ opacity: 0 }} animate={{ opacity: 1 }} />}
+                      <span className="relative z-10 font-medium">{label}</span>
+                    </motion.button>
+                  )
+                })}
+              </motion.div>
+              <div className="flex flex-col sm:flex-row items-center justify-between border-t border-border pt-8 gap-6">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center text-foreground font-mono text-sm font-bold border border-border">
+                    {Object.values(selectedSymptoms).filter(Boolean).length}
+                  </div>
+                  <span className="text-xs text-muted-foreground uppercase tracking-widest font-medium">Active Indicators</span>
+                </div>
+                <motion.button 
+                  whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} onClick={analyzeSymptoms} disabled={Object.values(selectedSymptoms).filter(Boolean).length === 0 || loadingSym}
+                  className="w-full sm:w-auto bg-foreground text-background px-8 py-3.5 rounded-xl text-sm font-bold hover:bg-foreground/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-3 shadow-md"
+                >
+                  {loadingSym ? <><Activity className="w-4 h-4 animate-spin" /> Processing</> : 'Generate Assessment'}
+                </motion.button>
+              </div>
+              <AnimatePresence>
+                {symptomResult && !loadingSym && (
+                  <motion.div initial={{ opacity: 0, height: 0, y: 20 }} animate={{ opacity: 1, height: 'auto', y: 0 }} transition={{ type: 'spring', stiffness: 200, damping: 20 }} className="overflow-hidden mt-10">
+                    <div className="bg-background border border-border p-8 rounded-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden shadow-sm">
+                      <div className="relative z-10">
+                        <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-muted-foreground mb-3"><CheckCircle2 className="w-4 h-4 text-foreground" /> Assessment Complete</span>
+                        <h2 className="text-3xl font-medium tracking-tight text-foreground">{symptomResult.prediction}</h2>
+                      </div>
+                      <div className="relative z-10 text-left md:text-right p-4 bg-muted/50 rounded-lg border border-border w-full md:w-auto">
+                        <p className="text-xs text-muted-foreground mb-1 uppercase tracking-wider font-bold">Recommended Action</p>
+                        <p className="text-sm font-medium text-foreground">Requires clinical review</p>
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  )
+}
+```
+
+---
+
+## 4. Styling Variables (`frontend/src/globals.css`)
+Provides the elegant monochromatic CSS variables used by Tailwind v4.
+
+```css
+@import 'tailwindcss' source(none);
+@source '../**/*.{js,ts,jsx,tsx}';
+@import 'tw-animate-css';
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: #000000;
+  --foreground: #EDEDED;
+  --card: #0A0A0A;
+  --card-foreground: #EDEDED;
+  --popover: #0A0A0A;
+  --popover-foreground: #EDEDED;
+  --primary: #EDEDED;
+  --primary-foreground: #000000;
+  --secondary: #262626;
+  --secondary-foreground: #EDEDED;
+  --muted: #171717;
+  --muted-foreground: #A3A3A3;
+  --accent: #171717;
+  --accent-foreground: #EDEDED;
+  --destructive: #7F1D1D;
+  --destructive-foreground: #FEF2F2;
+  --border: #262626;
+  --input: #262626;
+  --ring: #A3A3A3;
+  --radius: 0.5rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+  
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    letter-spacing: -0.01em;
+  }
+}
+```
