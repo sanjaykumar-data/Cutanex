@@ -73,16 +73,8 @@ function LoginScreen({ onLogin }: { onLogin: (token: string) => void }) {
     }
   }
 
-  const handleOAuth = async (provider: 'google' | 'github') => {
-    try {
-      const res = await fetch(`/api/auth/${provider}/callback`)
-      const data = await res.json()
-      if (data.access_token) {
-        onLogin(data.access_token)
-      }
-    } catch (e) {
-      setError(`Failed to mock ${provider} login`)
-    }
+  const handleOAuth = (provider: 'google' | 'github') => {
+    window.location.href = `/api/auth/${provider}/login`
   }
 
   return (
@@ -187,8 +179,16 @@ export default function App() {
   const [tab, setTab] = useState<'imaging' | 'symptoms'>('imaging')
   
   useEffect(() => {
-    const token = localStorage.getItem('cutanex_token')
-    if (token) setIsAuthenticated(true)
+    const params = new URLSearchParams(window.location.search)
+    const urlToken = params.get('token')
+    if (urlToken) {
+      localStorage.setItem('cutanex_token', urlToken)
+      window.history.replaceState({}, document.title, window.location.pathname)
+      setIsAuthenticated(true)
+    } else {
+      const token = localStorage.getItem('cutanex_token')
+      if (token) setIsAuthenticated(true)
+    }
   }, [])
 
   const handleLoginSuccess = (token: string) => {
