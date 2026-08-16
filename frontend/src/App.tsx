@@ -48,7 +48,7 @@ function LoginScreen({ onLogin }: { onLogin: (token: string) => void }) {
 
     try {
       if (mode === 'forgot') {
-        const res = await fetch('http://localhost:8000/api/auth/forgot-password', {
+        const res = await fetch('/api/auth/forgot-password', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email })
         })
@@ -58,7 +58,7 @@ function LoginScreen({ onLogin }: { onLogin: (token: string) => void }) {
         setTimeout(() => setMode('login'), 3000)
       } else {
         const endpoint = mode === 'signup' ? '/api/auth/signup' : '/api/auth/login'
-        const res = await fetch(`http://localhost:8000${endpoint}`, {
+        const res = await fetch(endpoint, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password })
         })
@@ -75,7 +75,7 @@ function LoginScreen({ onLogin }: { onLogin: (token: string) => void }) {
 
   const handleOAuth = async (provider: 'google' | 'github') => {
     try {
-      const res = await fetch(`http://localhost:8000/api/auth/${provider}/callback`)
+      const res = await fetch(`/api/auth/${provider}/callback`)
       const data = await res.json()
       if (data.access_token) {
         onLogin(data.access_token)
@@ -223,7 +223,7 @@ export default function App() {
     formData.append('file', file)
 
     try {
-      const res = await fetch('http://localhost:8000/api/predict/image', {
+      const res = await fetch('/api/predict/image', {
         method: 'POST',
         body: formData
       })
@@ -255,7 +255,7 @@ export default function App() {
       Object.keys(selectedSymptoms).forEach(k => {
         payload[k] = selectedSymptoms[k] ? 1 : 0
       })
-      const res = await fetch('http://localhost:8000/api/predict/symptoms', {
+      const res = await fetch('/api/predict/symptoms', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
