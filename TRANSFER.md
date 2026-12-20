@@ -29,3 +29,20 @@ All copies of repeated PAD pixel hashes are excluded (SQLite fold -1). Run
 python accuracy_head.py "$D" '' for the separate Fed accuracy-only criterion.
 This second analysis followed inspection of the first results on the same test set.
 Use fresh external data for independent confirmation.
+
+## Neural classifiers and fusion
+
+Use the same frozen V2 features. Place the following model in D as m4.onnx.
+https://huggingface.co/onnx-community/mobilenetv4_conv_small.e2400_r224_in1k/resolve/main/onnx/model.onnx
+
+    python v4_features.py "$D" train test
+    python fusion.py "$D" ''
+    python fusion.py "$D" v4_
+    python fusion.py "$D"
+    python verify_fusion.py "$D"
+
+The two heads use standardized frozen features. Validation chooses epoch, blending
+weight and the exponent used to adjust for class frequency. The balanced profile
+optimizes the mean of accuracy and balanced accuracy. Adjusted scores are not
+calibrated probabilities. Evaluation reuses the prior Fed test split, so results
+are exploratory. Only open trusted joblib files. No patient-facing use.
