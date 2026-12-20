@@ -29,17 +29,25 @@ assert len(set(groups))==1373
 db=sqlite3.connect(root/'pad.sqlite')
 db.execute('create table if not exists pad(digest text primary key, label text, fold integer, image blob)')
 X=[]
+digests=[]
 for j in range(0,len(y),32):
     A=[]
     for k,r in enumerate(rows[j:j+32],j):
         b=z.read('images/'+Path(r['img_id']).stem+'.jpg')
         im=Image.open(io.BytesIO(b)).convert('RGB')
+        digests.append(hashlib.sha256(im.tobytes()).hexdigest())
         db.execute('insert or ignore into pad values(?,?,?,?)',(hashlib.sha256(im.tobytes()).hexdigest(),r['diagnostic'],int(fold[k]),b))
         A.append(np.array(im.resize((224,224))))
     a=((np.stack(A)/255.-[.485,.456,.406])/[.229,.224,.225]).astype('f')
     X.append(net.run(None,{'input':np.ascontiguousarray(a.transpose(0,3,1,2))})[0])
 db.commit()
 print(db.execute('select count(*) from pad').fetchone())
-assert db.execute('select count(*) from pad').fetchone()[0]==len(y)
+from collections import Counter
+duplicates=[(h,) for h,n in Counter(digests).items() if n>1]
+db.executemany('update pad set fold=-1 where digest=?',duplicates)
+db.commit()
+valid=~np.isin(digests,[h for h, in duplicates])
+print('Excluded',sum(~valid))
 for split,mask in [('train',fold!=0),('test',fold==0)]:
+    mask=mask & valid
     np.savez(root/('pad_'+split+'_features.npz'),X=np.vstack(X)[mask],y=y[mask],validation=fold[mask]==1)

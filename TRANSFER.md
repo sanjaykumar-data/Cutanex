@@ -24,3 +24,8 @@ no verified patient separation. Its test split was previously used to evaluate C
 PAD uses patient-grouped folds (0 test, 1 validation, remaining training).
 Do not pool the numeric Fed classes and PAD string labels. Inspect scores.json and pad_scores.json
 including confusion matrices in sorted class order before interpreting accuracy.
+
+All copies of repeated PAD pixel hashes are excluded (SQLite fold -1). Run
+python accuracy_head.py "$D" '' for the separate Fed accuracy-only criterion.
+This second analysis followed inspection of the first results on the same test set.
+Use fresh external data for independent confirmation.
