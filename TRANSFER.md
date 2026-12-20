@@ -1,0 +1,26 @@
+# Offline transfer experiments
+
+Research only. No diagnostic use. Keep all downloads and outputs outside this repo.
+Install numpy, onnx, onnxruntime, scikit-learn, joblib, pyarrow and Pillow.
+Use an empty private directory as D. For Fed-ISIC-2019 (Flower / FLamby, CC BY-NC 4.0) run
+fetch_fed.py and fed_research.py with D as their argument to prepare fed.sqlite.
+Download the following into D. Scripts check their SHA-256 digests.
+
+* m12.onnx from https://media.githubusercontent.com/media/onnx/models/main/validated/vision/classification/mobilenet/model/mobilenetv2-12.onnx
+* pad.zip from https://huggingface.co/datasets/cristianolivera1/pad-ufes-20-processed/resolve/main/pad_ufes20_512.zip
+  (Pacheco et al., 2020, doi:10.17632/zr7vgbcyr2.1, CC BY 4.0, JPEG resize to max 512px by mirror).
+
+Run with D set in the shell.
+
+    python mobile_features.py "$D" train test
+    python mobile_head.py "$D" ''
+    python pad_features.py "$D"
+    python mobile_head.py "$D" pad_
+
+Frozen MobileNet V2 with RGB resize to 224, ImageNet normalization and pooled 1280-D features.
+Choose ridge strength and class weighting by mean of validation accuracy and balanced accuracy.
+Refit on all non-test rows. Fed uses the original image split after pixel deduplication, with
+no verified patient separation. Its test split was previously used to evaluate CatBoost.
+PAD uses patient-grouped folds (0 test, 1 validation, remaining training).
+Do not pool the numeric Fed classes and PAD string labels. Inspect scores.json and pad_scores.json
+including confusion matrices in sorted class order before interpreting accuracy.
