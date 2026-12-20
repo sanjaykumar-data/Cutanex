@@ -23,3 +23,10 @@ data/
 # OS
 .DS_Store
 Thumbs.db
+
+.env
+.env.*
+!.env.example
+*.db
+research_artifacts/
+__pycache__/
