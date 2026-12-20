@@ -10,7 +10,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from PIL import Image
-from sklearn.model_selection import GroupShuffleSplit
+from image_split import separate
+from sklearn.metrics import accuracy_score, f1_score
+from copy import deepcopy
 from sklearn.metrics import classification_report, balanced_accuracy_score
 import torch
 from torch import nn
@@ -62,16 +64,15 @@ def main():
     labels = {s:i for i,s in enumerate(sorted(frame.label.unique()))}
     if len(labels) < 2:
         raise ValueError("At least two classes are required.")
-    train, hold = next(GroupShuffleSplit(n_splits=1, test_size=.2, random_state=42).split(frame, groups=frame.patient_id))
-    for subset in (train, hold):
-        if set(frame.iloc[subset].label) != set(labels):
-            raise ValueError("All classes must be represented in the patient-separated train and test sets.")
-    assert not set(frame.iloc[train].patient_id) & set(frame.iloc[hold].patient_id)
+    train, valid, hold = separate(frame)
+    if args.epochs < 1 or args.batch_size < 2:
+        raise ValueError("Require positive epochs and a batch size of at least two.")
     preprocess = transforms.Compose([transforms.Resize(256), transforms.CenterCrop(224), transforms.ToTensor(),
                                      transforms.Normalize([.485,.456,.406],[.229,.224,.225])])
     augment = transforms.Compose([transforms.RandomResizedCrop(224, scale=(.8,1)), transforms.RandomHorizontalFlip(),
                                   transforms.ToTensor(), transforms.Normalize([.485,.456,.406],[.229,.224,.225])])
-    train_loader = DataLoader(ImageDataset(frame.iloc[train],labels,augment,root), batch_size=args.batch_size, shuffle=True)
+    train_loader = DataLoader(ImageDataset(frame.iloc[train],labels,augment,root), batch_size=args.batch_size, shuffle=True, drop_last=len(train)%args.batch_size==1)
+    valid_loader = DataLoader(ImageDataset(frame.iloc[valid],labels,preprocess,root), batch_size=args.batch_size)
     test_loader = DataLoader(ImageDataset(frame.iloc[hold],labels,preprocess,root), batch_size=args.batch_size)
     weights = models.EfficientNet_B0_Weights.DEFAULT if args.pretrained else None
     model = models.efficientnet_b0(weights=weights)
@@ -82,6 +83,18 @@ def main():
     class_weight = torch.tensor([1/counts[label] for label in labels], dtype=torch.float32, device=device)
     loss_fn = nn.CrossEntropyLoss(weight=class_weight / class_weight.mean())
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4 if args.pretrained else 3e-4)
+    def evaluate(loader):
+        model.eval()
+        truth, pred = [], []
+        with torch.no_grad():
+            for x,y in loader:
+                pred.extend(model(x.to(device)).argmax(1).cpu().tolist())
+                truth.extend(y.tolist())
+        return truth,pred
+
+    best_score = -1
+    best_state = None
+    best_epoch = 0
     for epoch in range(args.epochs):
         model.train()
         total = 0.0
@@ -92,15 +105,23 @@ def main():
             optimizer.step()
             total += loss.item()
         print(f"Epoch {epoch+1}: train loss {total/len(train_loader):.4f}")
-    model.eval()
-    truth, pred = [], []
-    with torch.no_grad():
-        for x,y in test_loader:
-            pred.extend(model(x.to(device)).argmax(1).cpu().tolist())
-            truth.extend(y.tolist())
+        actual, predicted = evaluate(valid_loader)
+        score = float(f1_score(actual,predicted,average="macro",zero_division=0))
+        if score > best_score:
+            best_score, best_epoch = score, epoch+1
+            best_state = deepcopy(model.state_dict())
+        elif epoch+1-best_epoch >= 4:
+            break
+    model.load_state_dict(best_state)
+    truth, pred = evaluate(test_loader)
+    accuracy = float(accuracy_score(truth,pred))
     args.output.mkdir(parents=True, exist_ok=True)
     torch.save(model.state_dict(), args.output/"efficientnet_research.pt")
     metrics = {"train_images":len(train), "held_out_images":len(hold),
+               "validation_images":len(valid), "best_epoch":best_epoch,
+               "validation_macro_f1":best_score, "test_accuracy":accuracy,
+               "above_95_percent":accuracy > .95,
+               "test_macro_f1":float(f1_score(truth,pred,average="macro",zero_division=0)),
                "patient_overlap":0, "exact_duplicate_images":0,
                "balanced_accuracy":float(balanced_accuracy_score(truth,pred)),
                "classification_report":classification_report(truth,pred,labels=list(labels.values()),target_names=list(labels),output_dict=True,zero_division=0),
