@@ -46,3 +46,12 @@ weight and the exponent used to adjust for class frequency. The balanced profile
 optimizes the mean of accuracy and balanced accuracy. Adjusted scores are not
 calibrated probabilities. Evaluation reuses the prior Fed test split, so results
 are exploratory. Only open trusted joblib files. No patient-facing use.
+
+## Joint feature trial
+
+Run ensemble.py with D as the argument to create six trusted local checkpoints.
+Run joint.py with D after preparing both validation curves as described above.
+The fixed stratified validation split uses one seed per backbone as a proxy for
+the final six-head baseline to choose mixing weight, prior correction and epoch.
+The offline test compares against all six heads. No patient IDs are supplied in
+this Fed mirror. This is an exploratory comparison on a reused test set.
