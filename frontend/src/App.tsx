@@ -1,6 +1,7 @@
+import ImageReview from './ImageReview'
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
-import { Activity, ActivitySquare, AlertCircle, CheckCircle2, Eye, EyeOff, FileText, LockKeyhole, ShieldCheck, Upload, ChevronRight } from 'lucide-react'
+import { Activity, ActivitySquare, AlertCircle, CheckCircle2, Eye, EyeOff, FileText, ShieldCheck } from 'lucide-react'
 
 type Providers = { google: boolean; password_reset: boolean }
 type DemoStatus = { demo_ready: boolean; version?: string; examples?: number; image_model_ready?: boolean; metrics?: { samples: number; test_samples: number; accuracy: number; macro_f1: number }; patient_predictions_enabled: boolean; reason?: string }
@@ -96,7 +97,7 @@ function LoginScreen({ onLogin, initialError, resetToken }: { onLogin: () => voi
         <p className="mt-7 text-center text-sm text-zinc-400">{mode==='login'?<>Don't have an account? <button onClick={()=>changeMode('signup')} className="text-white hover:underline">Sign up</button></>:<>Back to <button onClick={()=>changeMode('login')} className="text-white hover:underline">Sign in</button></>}</p>
         <div className="mt-8 pt-5 border-t border-zinc-800 text-xs leading-relaxed text-zinc-400">
           <div className="flex items-center justify-center gap-2 mb-2"><ShieldCheck size={15}/> Educational research prototype</div>
-          <p className="text-center">Explore fictional model examples. CutaneX does not diagnose skin conditions or collect patient images.</p>
+          <p className="text-center">Check research images locally or explore fictional cases. CutaneX does not diagnose skin conditions or collect patient images.</p>
           <p className="mt-2 text-center">Your account email is used for sign-in; sample research cases are not personal health records.</p>
         </div>
       </motion.div>
@@ -154,21 +155,12 @@ export default function App() {
         </header>
         <aside className="flex items-start gap-3 bg-card border border-border rounded-xl p-4 mb-6 text-sm text-muted-foreground">
           <ShieldCheck className="shrink-0 mt-0.5 text-foreground" size={19}/>
-          <div><p className="font-medium text-foreground mb-1">Research mode — not a diagnosis</p><p>Only fictional examples are supported. Patient data and clinical predictions are disabled pending independent validation.</p></div>
+          <div><p className="font-medium text-foreground mb-1">Research mode — not a diagnosis</p><p>Check de-identified research images on this device. No files are sent to CutaneX. Disease prediction is unavailable.</p></div>
         </aside>
         {error&&<p role="alert" className="mb-6 rounded-lg text-red-300 border border-red-500/30 bg-red-500/10 p-4 text-sm">{error}</p>}
         <AnimatePresence mode="wait">
           {tab==='imaging'?<motion.div key="imaging" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}} className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <section className="bg-card border border-border rounded-2xl p-8 min-h-[330px] flex flex-col items-center justify-center text-center">
-              <div className="w-16 h-16 rounded-2xl bg-muted border border-border flex items-center justify-center mb-5"><Upload className="text-muted-foreground" size={27}/></div>
-              <h2 className="font-medium mb-2">Visual Scan</h2><p className="text-sm text-muted-foreground max-w-[280px]">Image inference is paused. Training weights and independent validation are required before this feature can accept images.</p>
-              <div className="mt-5 flex items-center gap-2 text-xs text-zinc-400"><LockKeyhole size={14}/> Patient image uploads disabled</div>
-            </section>
-            <section className="bg-card border border-border rounded-2xl p-8">
-              <h2 className="text-sm font-medium border-b border-border pb-4 mb-6">Model readiness</h2>
-              <div className="flex gap-3 text-muted-foreground"><AlertCircle size={20} className="shrink-0"/><div><p className="text-foreground font-medium">Image model not ready</p><p className="text-sm mt-2">The image training pipeline is separate from the web app. Model weights must be supplied and evaluated before any clinical deployment.</p></div></div>
-              <button onClick={()=>setTab('symptoms')} className="mt-8 text-sm flex items-center gap-1 hover:underline">Explore the synthetic demonstration <ChevronRight size={15}/></button>
-            </section>
+            <ImageReview/>
           </motion.div>:<motion.section key="symptoms" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}} className="bg-card border border-border rounded-2xl p-6 md:p-10">
             <h2 className="text-xl font-medium mb-2">Symptom Matrix — fictional cases</h2>
             <p className="text-sm text-muted-foreground mb-6">Select a fixed sample to see how the research classifier handles simulated features. Class numbers are educational labels, not diagnoses.</p>
@@ -189,7 +181,7 @@ export default function App() {
             </div>}
           </motion.section>}
         </AnimatePresence>
-        <footer className="text-xs text-muted-foreground mt-8 text-center">CutaneX · {status?.version || 'Research prototype'} · No patient data is accepted.</footer>
+        <footer className="text-xs text-muted-foreground mt-8 text-center">CutaneX · {status?.version || 'Research prototype'} · Image checks stay on your device.</footer>
       </div>
     </main>
   )
