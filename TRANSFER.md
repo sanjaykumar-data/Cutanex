@@ -55,3 +55,22 @@ The fixed stratified validation split uses one seed per backbone as a proxy for
 the final six-head baseline to choose mixing weight, prior correction and epoch.
 The offline test compares against all six heads. No patient IDs are supplied in
 this Fed mirror. This is an exploratory comparison on a reused test set.
+
+## Refit after similarity screening (21 December 2026)
+
+Use fresh V2 and V4 features generated from the original deduplicated fed.sqlite,
+in source_row order. Store the private train_review JSON array from the
+audit-fed-similarity-20261221 research record as exclude.json in D. Never commit
+this list, embeddings, images or checkpoints. The experiment quarantines 39
+training candidates while retaining the entire exploratory test split. These
+are possible near matches, not 39 confirmed duplicates. Patient IDs remain
+unavailable. No claim of independent validation is justified.
+
+    OPENBLAS_NUM_THREADS=1 python audited_fusion.py "$D" fit
+    OPENBLAS_NUM_THREADS=1 python audited_fusion.py "$D" evaluate
+    OPENBLAS_NUM_THREADS=1 python check_audited.py "$D"
+
+The comparison fixes the joint-v1 settings before fitting and uses fresh
+standardizers for every classifier. Do not mix earlier weights with these heads.
+The replay checks scaler means, optimizer example counts and the confusion
+matrix. Only load trusted local joblib artifacts.
