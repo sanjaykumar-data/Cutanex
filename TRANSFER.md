@@ -74,3 +74,36 @@ The comparison fixes the joint-v1 settings before fitting and uses fresh
 standardizers for every classifier. Do not mix earlier weights with these heads.
 The replay checks scaler means, optimizer example counts and the confusion
 matrix. Only load trusted local joblib artifacts.
+
+## Separate clinical photo trials (22 December 2026)
+
+Keep all data, feature caches and weights in a private directory D. Neither
+experiment supplies patient diagnosis or replaces the eight-label benchmark.
+These jobs use the original, checksum-verified MobileNet backbones above.
+
+* PAD-UFES-20 uses the existing pad.sqlite and the original patient-grouped
+  folds from pad_features.py. The database stores folds but no patient IDs,
+  so the grouping cannot be independently reconstructed from this copy.
+  Negative folds are excluded. Run python pad_trial.py "$D" extract and
+  python pad_trial.py "$D" train. Unit-normalize the two embeddings separately
+  and together. Select SVC settings by the mean of validation accuracy,
+  balanced accuracy and macro F1. Fold zero has been used before. Interpret
+  all six labels separately, especially MEL and SCC. Never load untrusted
+  joblib files.
+* SCIN (Google Research, Skin Condition Image Network) is a training-only
+  pilot under https://github.com/google-research-datasets/scin/blob/main/LICENSE
+  with source documentation at https://github.com/google-research-datasets/scin.
+  Put the license and dataset/scin_cases.csv and dataset/scin_labels.csv
+  from gs://dx-scin-public-data into "$D/scin" as LICENSE, cases.csv and
+  labels.csv. Run python scin_pilot.py "$D" fetch then
+  python scin_pilot.py "$D" train. Images are reduced to RGB 224px. Use
+  one close-up per case, the leading weighted differential at weight >=0.60,
+  pixel identity and a small thumbnail near-duplicate screen. These labels
+  are differential opinions. Case IDs do not establish distinct patients.
+  Do not re-identify contributors or use this collection for independent
+  validation. No clinical accuracy is measured. A new case set with verified
+  patient separation and negative controls is required before generalization
+  can be assessed. No private samples or model artifacts belong in this repo.
+
+The public reference demo is a separate, restricted replay path. Source
+selection is supplied by the user. It cannot detect skin or exclude disease.
