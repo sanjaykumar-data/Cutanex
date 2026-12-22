@@ -155,7 +155,7 @@ export default function App() {
         </header>
         <aside className="flex items-start gap-3 bg-card border border-border rounded-xl p-4 mb-6 text-sm text-muted-foreground">
           <ShieldCheck className="shrink-0 mt-0.5 text-foreground" size={19}/>
-          <div><p className="font-medium text-foreground mb-1">Research mode — not a diagnosis</p><p>Check de-identified research images on this device. No files are sent to CutaneX. Disease prediction is unavailable.</p></div>
+          <div><p className="font-medium text-foreground mb-1">Research mode — not a diagnosis</p><p>Check de-identified research images on this device. No files are sent to CutaneX. Optional local model scores are for research only.</p></div>
         </aside>
         {error&&<p role="alert" className="mb-6 rounded-lg text-red-300 border border-red-500/30 bg-red-500/10 p-4 text-sm">{error}</p>}
         <AnimatePresence mode="wait">

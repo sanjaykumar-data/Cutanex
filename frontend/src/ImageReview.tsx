@@ -1,3 +1,4 @@
+import ResearchResult from './ResearchResult'
 import {useRef,useState} from 'react'
 import {Upload, Trash2, Download} from 'lucide-react'
 
@@ -51,7 +52,7 @@ export default function ImageReview(){
     if(!item||!consent)return
     if(queue.some(q=>q.id===item.id)){setNote('This image is already in the review queue.');return}
     if(queue.length>=10){setNote('Export and clear the 10 queued images first.');return}
-    setQueue([...queue,item]);setItem(null);setConsent(false);setNote('Added to local review. Export before leaving this tab.')
+    setQueue([...queue,item]);setConsent(false);setNote('Added to local review. Export before leaving this tab.')
   }
   function save(){
     const url=URL.createObjectURL(new Blob([JSON.stringify({format:'cutanex-review-v1',status:'unverified',images:queue})],{type:'application/json'}))
@@ -70,15 +71,16 @@ export default function ImageReview(){
       </button>
       {item&&<><button className="underline text-sm self-start" onClick={()=>{setItem(null);setNote('');setConsent(false)}}>Remove preview</button>
       <label className="flex gap-2 text-sm text-zinc-300 items-start"><input className="mt-1" type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>I have permission to use this de-identified research image.</label>
-      <button onClick={add} disabled={!consent} className="rounded-lg bg-white text-black text-sm font-medium py-3 disabled:opacity-40">Add to review queue</button></>}
+      {queue.some(q=>q.id===item.id)?<p>In review queue</p>:<button onClick={add} disabled={!consent} className="rounded-lg bg-white text-black text-sm font-medium py-3 disabled:opacity-40">Add to review queue</button>}</>}
       <p role="status" className="text-sm text-amber-200">{note}</p>
     </section>
     <section className="bg-card border border-border rounded-2xl p-6 text-sm">
       <h2 className="font-medium pb-4 border-b border-border">Image checks</h2>
       {item?<div className="py-4 space-y-3"><p>Original size · {item.width} × {item.height} px</p><p>Average brightness · {item.brightness}%</p><p className="text-zinc-300">{item.warning||'Image decoded successfully.'}</p></div>:<p className="py-5 text-zinc-400">Choose an image to check its dimensions and brightness on this device.</p>}
+      <ResearchResult item={item}/>
       <h3 className="font-medium py-4 border-t border-border">Local dataset review · {queue.length}/10</h3>
       <p className="text-zinc-400 mb-3">Export before switching tabs or leaving. The JSON includes JPEG copies up to 1280 px without original metadata. Keep it private. Images need expert labels before training.</p>
-      {queue.map((q,i)=><div key={q.id} className="flex items-center gap-3 py-2"><img className="size-10 object-cover rounded" alt="" src={q.image}/>Image {i+1} · Unverified<button aria-label={'Remove image '+(i+1)} className="ml-auto p-2" onClick={()=>{setQueue(queue.filter(x=>x.id!==q.id));setNote('')}}><Trash2 size={16}/></button></div>)}
+      {queue.map((q,i)=><div key={q.id} className="flex items-center gap-3 py-2"><img className="size-10 object-cover rounded" alt="" src={q.image}/><button className="underline text-left" onClick={()=>{++request.current;setBusy(false);setItem(q);setConsent(false);setNote('')}}>Open image {i+1} · Unverified</button><button aria-label={'Remove image '+(i+1)} className="ml-auto p-2" onClick={()=>{setQueue(queue.filter(x=>x.id!==q.id));setNote('')}}><Trash2 size={16}/></button></div>)}
       {queue.length>0&&<div className="flex gap-5 mt-4"><button className="flex gap-2 items-center underline" onClick={save}><Download size={15}/>Export review JSON</button><button onClick={()=>{setQueue([]);setNote('')}}>Clear queue</button></div>}
     </section>
   </>
