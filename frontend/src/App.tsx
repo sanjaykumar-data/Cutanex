@@ -1,3 +1,4 @@
+import SkinGuide from './SkinGuide'
 import ImageReview from './ImageReview'
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'motion/react'
@@ -107,6 +108,7 @@ function LoginScreen({ onLogin, initialError, resetToken }: { onLogin: () => voi
 
 export default function App() {
   const [session, setSession] = useState<'loading'|'signed-in'|'signed-out'>('loading')
+  const [ta,setTa]=useState(false)
   const [tab, setTab] = useState<'imaging'|'symptoms'>('imaging')
   const [status, setStatus] = useState<DemoStatus | null>(null)
   const [caseId, setCaseId] = useState(1)
@@ -123,10 +125,10 @@ export default function App() {
     refreshSession()
   }, [])
   useEffect(() => {
-    if(session==='signed-in') api<DemoStatus>('/api/research/status').then(setStatus).catch(e=>setError(e.message))
+    if(session==='signed-in') api<DemoStatus>('/api/research/status').then(setStatus).catch(()=>setStatus(null))
   }, [session])
   const logout = async () => {
-    try { await api('/api/auth/logout',{method:'POST'}); setSession('signed-out'); setStatus(null); setResult(null); setError('') }
+    try { await api('/api/auth/logout',{method:'POST'}); setSession('signed-out'); setTab('imaging'); setStatus(null); setResult(null); setError('') }
     catch(e) {setError(e instanceof Error?e.message:'Unable to sign out.')}
   }
   const runDemo = async () => {
@@ -138,26 +140,29 @@ export default function App() {
   if(session==='loading') return <main className="min-h-screen flex items-center justify-center bg-black text-zinc-400" role="status"><Activity className="mr-2 w-5 h-5 motion-safe:animate-spin"/>Checking your session…</main>
   if(session==='signed-out') return <LoginScreen onLogin={refreshSession} initialError={authError} resetToken={resetToken}/>
   return (
-    <main className="min-h-screen bg-background text-foreground flex flex-col items-center py-6 md:py-12 px-4 font-sans">
+    <main lang={ta?"ta":"en"} style={{fontFamily:"Inter, Noto Sans Tamil, Nirmala UI, Latha, sans-serif"}} className="min-h-screen bg-background text-foreground flex flex-col items-center py-6 md:py-12 px-4 font-sans">
       <div className="w-full max-w-5xl">
-        <header className="relative flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+        <header className="grid grid-cols-[1fr_auto] gap-3 items-center mb-6">
           <div>
-            <div className="flex items-center gap-3 mb-2"><div className="w-8 h-8 rounded bg-foreground flex items-center justify-center text-background"><Activity className="w-5 h-5"/></div><h1 className="text-3xl font-medium tracking-tight">CutaneX</h1></div>
-            <p className="text-muted-foreground text-xs sm:text-sm tracking-wide uppercase">Dermatology research workspace</p>
+            <div className="flex items-center gap-1 sm:gap-3 mb-2"><div className="w-8 h-8 rounded bg-foreground flex items-center justify-center text-background"><Activity className="w-5 h-5"/></div><h1 className="text-xl sm:text-3xl font-medium tracking-tight">CutaneX</h1></div>
+            <p className="text-muted-foreground text-xs sm:text-sm tracking-wide uppercase">{ta?'தோல் ஆரோக்கியம்':'Skin health'}</p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex w-full md:w-auto bg-card border border-border p-1 rounded-xl" role="group" aria-label="Research tools">
-              {(['imaging','symptoms'] as const).map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);setError('')}} className={'flex flex-1 md:flex-none justify-center items-center gap-1.5 px-2 sm:px-4 py-3 text-sm font-medium rounded-lg '+(tab===t?'bg-foreground text-background':'text-muted-foreground hover:text-foreground')}>{t==='imaging'?<FileText size={16}/>:<ActivitySquare size={16}/>}
-              {t==='imaging'?'Photo check':'Symptom demo'}</button>)}
+          <div className="contents">
+            <div className="col-span-2 row-start-2 flex w-full bg-card border border-border p-1 rounded-xl" role="group" aria-label="Research tools">
+              {(['imaging','symptoms'] as const).map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);setError('')}} className={'flex flex-1 justify-center items-center gap-1.5 px-2 sm:px-4 py-3 text-sm font-medium rounded-lg '+(tab===t?'bg-foreground text-background':'text-muted-foreground hover:text-foreground')}>{t==='imaging'?<FileText size={16}/>:<ActivitySquare size={16}/>}
+              {t==='imaging'?(ta?'அறிகுறிகள்':'Skin guide'):(ta?'ஆய்வு':'Research')}</button>)}
             </div>
-            <button onClick={logout} className="absolute right-0 top-0 md:static text-sm text-muted-foreground hover:text-white px-4 py-2 border border-border rounded-xl bg-card">Logout</button>
+            <div className="flex gap-1 flex-wrap justify-end"><button type="button" className="rounded-xl px-2 py-2 border border-border text-sm" onClick={()=>setTa(!ta)}>{ta?'English':'தமிழ்'}</button>
+            <button onClick={logout} className="text-sm text-muted-foreground hover:text-white px-2 py-2 border border-border rounded-xl bg-card">{ta?'வெளியேறு':'Log out'}</button></div>
           </div>
         </header>
         {error&&<p role="alert" className="mb-6 rounded-lg text-red-300 border border-red-500/30 bg-red-500/10 p-4 text-sm">{error}</p>}
         <AnimatePresence>
           <motion.div hidden={tab!=='imaging'} key="imaging" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}} className={tab==='imaging'?'space-y-4':'hidden'}>
-            <ImageReview/>
-          </motion.div>{tab==='symptoms'&&<motion.section key="symptoms" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}} className="bg-card border border-border rounded-2xl p-6 md:p-10">
+            <SkinGuide ta={ta}/>
+          </motion.div>
+          <div key="research-images" className={tab==='symptoms'?'space-y-4 mb-5':'hidden'}><ImageReview/></div>
+          {tab==='symptoms'&&<motion.section key="symptoms" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}} className="bg-card border border-border rounded-2xl p-6 md:p-10">
             <h2 className="text-xl font-medium mb-2">Symptom Matrix — fictional cases</h2>
             <p className="text-sm text-muted-foreground mb-6">Select a fixed sample to see how the research classifier handles simulated features. Class numbers are educational labels, not diagnoses.</p>
             {status?.metrics&&<div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-7">
@@ -177,7 +182,7 @@ export default function App() {
             </div>}
           </motion.section>}
         </AnimatePresence>
-        <footer className="text-xs text-muted-foreground mt-8 text-center">CutaneX · {tab==='imaging'?'Photo check':status?.version || 'Research prototype'} · Research only · No patient diagnosis.</footer>
+        <footer className="text-xs text-muted-foreground mt-8 text-center">CutaneX · {tab==='imaging'?(ta?'மருத்துவ நோயறிதல் அல்ல':'Symptom guidance'):status?.version || 'Research prototype'} · Research only · No patient diagnosis.</footer>
       </div>
     </main>
   )

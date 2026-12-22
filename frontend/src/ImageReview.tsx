@@ -3,7 +3,7 @@ import {useRef,useState} from 'react'
 import {Upload, Trash2, Download, Lock, Sun, Scan, CircleCheck, CircleAlert, RefreshCw} from 'lucide-react'
 
 type Entry={image:string,width:number,height:number,brightness:number,id:string,warning:string}
-async function inspect(file:File):Promise<Entry>{
+export async function inspect(file:File):Promise<Entry>{
   if(!['image/png','image/jpeg','image/webp'].includes(file.type)||!file.size||file.size>10*1024*1024)
     throw Error('Choose a JPEG, PNG or WebP image up to 10 MB.')
   const bitmap=await createImageBitmap(file).catch(()=>{throw Error('Cannot read this image. Try another file.')})
