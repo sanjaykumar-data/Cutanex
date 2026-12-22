@@ -75,7 +75,7 @@ function LoginScreen({ onLogin, initialError, resetToken }: { onLogin: () => voi
           {mode !== 'forgot' && <div className="space-y-2">
             <div className="flex justify-between items-center gap-2">
               <label htmlFor="password" className="text-sm font-medium">Password</label>
-              {mode==='login' && <button type="button" onClick={()=>changeMode('forgot')} className="text-xs text-zinc-400 hover:text-white focus-visible:outline-2">Forgot password?</button>}
+              {mode==='login' && providers?.password_reset===true && <button type="button" onClick={()=>changeMode('forgot')} className="text-xs text-zinc-400 hover:text-white focus-visible:outline-2">Forgot password?</button>}
             </div>
             <div className="relative">
               <input id="password" name="password" type={visible?'text':'password'} autoComplete={mode==='login'?'current-password':'new-password'} required minLength={mode==='login'?1:12} maxLength={128} value={password} onChange={e=>setPassword(e.target.value)} placeholder="••••••••" className={inputClass+' pr-12'}/>
@@ -158,10 +158,10 @@ export default function App() {
           <div><p className="font-medium text-foreground mb-1">Research mode — not a diagnosis</p><p>Check de-identified research images only. The demo scores known Fed-ISIC samples. It cannot tell whether a photo shows skin or a disease.</p></div>
         </aside>
         {error&&<p role="alert" className="mb-6 rounded-lg text-red-300 border border-red-500/30 bg-red-500/10 p-4 text-sm">{error}</p>}
-        <AnimatePresence mode="wait">
-          {tab==='imaging'?<motion.div key="imaging" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}} className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <AnimatePresence>
+          <motion.div hidden={tab!=='imaging'} key="imaging" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}} className={tab==='imaging'?'grid grid-cols-1 md:grid-cols-2 gap-6':'hidden'}>
             <ImageReview/>
-          </motion.div>:<motion.section key="symptoms" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}} className="bg-card border border-border rounded-2xl p-6 md:p-10">
+          </motion.div>{tab==='symptoms'&&<motion.section key="symptoms" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}} className="bg-card border border-border rounded-2xl p-6 md:p-10">
             <h2 className="text-xl font-medium mb-2">Symptom Matrix — fictional cases</h2>
             <p className="text-sm text-muted-foreground mb-6">Select a fixed sample to see how the research classifier handles simulated features. Class numbers are educational labels, not diagnoses.</p>
             {status?.metrics&&<div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-7">
@@ -181,7 +181,7 @@ export default function App() {
             </div>}
           </motion.section>}
         </AnimatePresence>
-        <footer className="text-xs text-muted-foreground mt-8 text-center">CutaneX · {status?.version || 'Research prototype'} · Research only · No patient diagnosis.</footer>
+        <footer className="text-xs text-muted-foreground mt-8 text-center">CutaneX · {tab==='imaging'?'Visual Scan':status?.version || 'Research prototype'} · Research only · No patient diagnosis.</footer>
       </div>
     </main>
   )

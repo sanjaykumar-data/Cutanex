@@ -24,7 +24,7 @@ async function inspect(file:File):Promise<Entry>{
     const brightness=Math.round(total/(pixels.length/4)/2.55)
     const image=canvas.toDataURL('image/jpeg',.94)
     const id=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(image))),v=>v.toString(16).padStart(2,'0')).join('')
-    const warning=[Math.min(width,height)<224?'Below 224 px on one side.':'',brightness<15?'Very dark image.':brightness>94?'Very bright image.':''].filter(Boolean).join(' ')
+    const warning=[Math.min(canvas.width,canvas.height)<224?'The resized image is below 224 px on one side. Choose a less narrow image.':'',brightness<15?'Very dark image.':brightness>94?'Very bright image.':''].filter(Boolean).join(' ')
     return {image,id,width,height,brightness,warning}
   }finally{bitmap.close()}
 }
@@ -70,18 +70,24 @@ export default function ImageReview(){
         <span className="text-xs text-zinc-400">or drop a JPEG, PNG or WebP here · Up to 10 MB</span>
       </button>
       {item&&<><button className="underline text-sm self-start" onClick={()=>{setItem(null);setNote('');setConsent(false)}}>Remove preview</button>
-      <label className="flex gap-2 text-sm text-zinc-300 items-start"><input className="mt-1" type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>I have permission to use this de-identified research image.</label>
-      {queue.some(q=>q.id===item.id)?<p>In review queue</p>:<button onClick={add} disabled={!consent} className="rounded-lg bg-white text-black text-sm font-medium py-3 disabled:opacity-40">Add to review queue</button>}</>}
-      <p role="status" className="text-sm text-amber-200">{note}</p>
+      </>}
+      {!item&&<p role="alert" className="text-sm text-amber-200">{note}</p>}
     </section>
     <section className="bg-card border border-border rounded-2xl p-6 text-sm">
       <h2 className="font-medium pb-4 border-b border-border">Image checks</h2>
       {item?<div className="py-4 space-y-3"><p>Original size · {item.width} × {item.height} px</p><p>Average brightness · {item.brightness}%</p><p className="text-zinc-300">{item.warning||'Image decoded successfully.'}</p></div>:<p className="py-5 text-zinc-400">Choose an image to check its dimensions and brightness on this device.</p>}
       <ResearchResult key={item?.id} item={item} onChoose={()=>picker.current?.click()}/>
-      <h3 className="font-medium py-4 border-t border-border">Local dataset review · {queue.length}/10</h3>
-      <p className="text-zinc-400 mb-3">Export before switching tabs or leaving. The JSON includes JPEG copies up to 1280 px without original metadata. Keep it private. Images need expert labels before training.</p>
+      <details className="border-t border-border space-y-3">
+      <summary className="cursor-pointer font-medium py-4">Optional review list · {queue.length}/10</summary>
+      {item&&<>
+      <label className="flex gap-2 text-sm text-zinc-300 items-start"><input className="mt-1" type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>I have permission to keep a de-identified copy in this review list.</label>
+      {queue.some(q=>q.id===item.id)?<p>In review queue</p>:<button onClick={add} disabled={!consent} className="rounded-lg bg-white text-black text-sm font-medium py-3 disabled:opacity-40">Add to review queue</button>}</>}
+
+      {item&&<p role="status" className="text-sm text-amber-200">{note}</p>}
+      <p className="text-zinc-400 mb-3">This list stays on this device while you switch tools. Export before refreshing, signing out or leaving. The JSON includes JPEG copies up to 1280 px without original metadata. Keep it private. Images need expert labels before training.</p>
       {queue.map((q,i)=><div key={q.id} className="flex items-center gap-3 py-2"><img className="size-10 object-cover rounded" alt="" src={q.image}/><button className="underline text-left" onClick={()=>{++request.current;setBusy(false);setItem(q);setConsent(false);setNote('')}}>Open image {i+1} · Unverified</button><button aria-label={'Remove image '+(i+1)} className="ml-auto p-2" onClick={()=>{setQueue(queue.filter(x=>x.id!==q.id));setNote('')}}><Trash2 size={16}/></button></div>)}
       {queue.length>0&&<div className="flex gap-5 mt-4"><button className="flex gap-2 items-center underline" onClick={save}><Download size={15}/>Export review JSON</button><button onClick={()=>{setQueue([]);setNote('')}}>Clear queue</button></div>}
+      </details>
     </section>
   </>
 }

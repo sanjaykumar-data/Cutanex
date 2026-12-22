@@ -1,8 +1,10 @@
-import {useState} from 'react'
+import {useState,useRef,useEffect} from 'react'
 import {ImageOff} from 'lucide-react'
 const labels=['Melanoma','Melanocytic nevus','Basal cell carcinoma','Actinic keratosis','Benign keratosis','Dermatofibroma','Vascular lesion','Squamous cell carcinoma']
 type Photo={image:string,id:string,warning:string}
 export default function ResearchResult({item,onChoose}:{item:Photo|null,onChoose:()=>void}){
+  const active=useRef<AbortController|null>(null)
+  useEffect(()=>()=>active.current?.abort(),[])
   const [source,setSource]=useState('')
   const [noMatch,setNoMatch]=useState(false)
   const [pending,setPending]=useState(false)
@@ -14,6 +16,7 @@ export default function ResearchResult({item,onChoose}:{item:Photo|null,onChoose
     if(source!=='reference'||!item||!confirmed||item.warning||pending)return
     setPending(true);setError('')
     const controller=new AbortController()
+    active.current=controller
     const timeout=setTimeout(()=>controller.abort(),60000)
     try{
       const encoded=atob(item.image.split(',')[1])
@@ -25,10 +28,10 @@ export default function ResearchResult({item,onChoose}:{item:Photo|null,onChoose
         return
       }
       if(!r.ok)throw Error(r.status===401?'Session expired. Sign in again.':typeof data.detail==='string'?data.detail:'Server unavailable. Try again.')
-      if(!Array.isArray(data.scores)||data.scores.length!==8||!data.scores.every(Number.isFinite))throw Error('Invalid model response.')
+      if(!Array.isArray(data.scores)||data.scores.length!==8||!data.scores.every((v:number)=>Number.isFinite(v)&&v>=0&&v<=1)||Math.abs(data.scores.reduce((a:number,b:number)=>a+b,0)-1)>.001)throw Error('Invalid model response.')
       setResults(old=>({...old,[item.id]:data.scores}))
     }catch(e){setError(e instanceof Error&&e.name!=='AbortError'?e.message:'Request timed out. Please try again.')}
-    finally{clearTimeout(timeout);setPending(false)}
+    finally{active.current=null;clearTimeout(timeout);setPending(false)}
   }
   if(item&&noMatch)return <div className="border-t border-border py-4">
     <div className="rounded-xl border border-zinc-700 bg-black p-4 space-y-3">
@@ -52,9 +55,9 @@ export default function ResearchResult({item,onChoose}:{item:Photo|null,onChoose
     {source && <div role="status" className="rounded-xl bg-black p-4 space-y-2">
       <h3 className="font-medium">{source==='photo'?'Skin photo · Quality check only':'Image type unverified'}</h3>
       <p className="text-zinc-300">{source==='photo'
-        ? 'The research model cannot assess rashes or new skin photos. The checks above describe the file, not your skin.'
+        ? 'CutaneX can check photo size and brightness. It cannot identify a rash or diagnose a new skin photo.'
         : 'CutaneX cannot determine whether this image shows skin. Only known Fed-ISIC samples can run the demo.'}</p>
-      <p className="text-amber-200">No disease assessment was made. No image was sent for this check.</p>
+      <p className="text-amber-200">This check runs on your device. It does not assess disease.</p>
       <button type="button" className="underline" onClick={onChoose}>Choose another image</button>
     </div>}
   </div>
