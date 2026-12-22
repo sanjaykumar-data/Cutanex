@@ -26,7 +26,7 @@ export default function ResearchResult({item}:{item:Photo|null}){
   const ranks=item&&results[item.id]?.map((score,i)=>({score,label:labels[i]})).sort((a,b)=>b.score-a.score)
   return <div className="space-y-3 border-t border-border py-4">
     <h3 className="font-medium">Research result</h3>
-    <p className="text-zinc-400">For de-identified dermoscopy samples only. This model cannot identify a disease in a personal photo or rule out cancer. Consult a dermatologist for a skin concern.</p>
+    <p className="text-zinc-400">The server checks for a close match to a Fed-ISIC dermoscopy sample before scoring. This model cannot identify a disease in a personal photo or rule out cancer. Consult a dermatologist for a skin concern.</p>
     {!item&&<p>Choose a research image to get server results.</p>}
     {item&&!ranks&&(item.warning?<p className="text-amber-200">No result. Check the image quality above.</p>:<>
       <label className="flex gap-2 items-start"><input className="mt-1" type="checkbox" checked={confirmed} disabled={pending} onChange={e=>{setAllowed(e.target.checked?item.id:'');setError('')}}/>I have permission to send this de-identified dermoscopy image to the CutaneX server for research analysis.</label>
@@ -35,9 +35,9 @@ export default function ResearchResult({item}:{item:Photo|null}){
     </>)}
     {error&&confirmed&&<p role="alert" className="text-amber-200">{error}</p>}
     {ranks&&<div role="status" className="space-y-2 rounded-xl bg-black p-4">
-      <p className="font-medium">Top three model scores</p>
-      {ranks.slice(0,3).map(r=><div key={r.label} className="flex justify-between gap-2"><span>{r.label}</span><span>{(100*r.score).toFixed(1)}%</span></div>)}
-      <p className="text-amber-200">No diagnosis. Scores compare only eight classes and are not disease probabilities. The model always ranks these classes, even for unrelated images.</p>
+      <p className="font-medium">Reference match · Top three model scores</p>
+      {ranks.slice(0,3).map(r=><div key={r.label} className="flex justify-between gap-2"><span>{r.label}</span><span>{r.score.toFixed(3)}</span></div>)}
+      <p className="text-amber-200">No diagnosis. Scores compare only eight classes and are not disease probabilities. A reference match is approximate. Scores range from 0 to 1.</p>
       <p className="text-xs text-zinc-400">MobileNetV4 · 71.57% on reused test features · no independent clinical validation</p>
     </div>}
   </div>

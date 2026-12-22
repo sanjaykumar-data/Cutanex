@@ -1,4 +1,5 @@
 """Authenticated research inference. No image or score persistence."""
+from functools import lru_cache
 import hashlib
 import io
 import threading
@@ -42,6 +43,33 @@ def infer(tensor):
         raise RuntimeError("Invalid research output")
     return scores.tolist()
 
+REFERENCE_KEY = "fed-ref-e9d7d527"
+REFERENCE_SHA = "e9d7d5270e35f008465afb0a75573bf0e2cdba8958bd1cb287beacd8c7c8e5d2"
+
+@lru_cache(maxsize=1)
+def references():
+    import numpy as np
+    with get_engine().connect() as conn:
+        raw = b"".join(conn.execute(text(
+            "SELECT payload FROM cutanex_model_parts WHERE model_key=:key ORDER BY part_no"
+        ), {"key": REFERENCE_KEY}).scalars())
+    if hashlib.sha256(raw).hexdigest() != REFERENCE_SHA:
+        raise RuntimeError("Reference integrity check failed")
+    return np.frombuffer(raw, dtype=np.uint8).reshape(23198, 67)
+
+def signature(image):
+    from PIL import Image
+    small = image.resize((8, 8), Image.Resampling.BILINEAR)
+    return small.convert("L").tobytes() + small.resize((1, 1), Image.Resampling.BOX).tobytes()
+
+def matches_reference(image):
+    # Near-copy screening to tolerate browser JPEG recompression only.
+    # No labels, split assignments or model predictions participate.
+    import numpy as np
+    key = np.frombuffer(signature(image), dtype=np.uint8)
+    diff = np.abs(np.subtract(references(), key, dtype=np.int16))
+    return bool(((diff.max(axis=1) <= 3) & (diff.sum(axis=1) <= 50)).any())
+
 def analyze(payload):
     import numpy as np
     from PIL import Image, ImageOps
@@ -49,7 +77,10 @@ def analyze(payload):
         with Image.open(io.BytesIO(payload),formats=['JPEG']) as src:
             if min(src.size)<224 or max(src.size)>1280:
                 raise HTTPException(422,"Use a research image between 224 and 1280 pixels on each side.")
-            image = ImageOps.exif_transpose(src).convert("RGB").resize((224,224),Image.Resampling.BICUBIC)
+            image = ImageOps.exif_transpose(src).convert("RGB")
+            if not matches_reference(image):
+                raise HTTPException(422, "Unable to classify. No close match in the Fed-ISIC research set. Ordinary photos and rashes are unsupported. No disease assessment was made.")
+            image = image.resize((224,224),Image.Resampling.BICUBIC)
             x = np.asarray(image,dtype=np.float32)/255.
     except (Image.DecompressionBombError, OSError, ValueError, SyntaxError):
         raise HTTPException(422,"Unreadable JPEG. Choose another image.") from None
@@ -63,8 +94,9 @@ def analyze(payload):
 def scan_health():
     try:
         import numpy as np
+        count = len(references())
         scores=infer(np.zeros((1,3,224,224),dtype='f'))
-        return {"ready":True,"classes":len(scores),"model":MODEL_KEY,"clinical":False}
+        return {"ready":True,"reference_count":count,"classes":len(scores),"model":MODEL_KEY,"clinical":False}
     except Exception as exc:
         print("Scan health failure",type(exc).__name__)
         raise HTTPException(503,"Research model unavailable.") from None

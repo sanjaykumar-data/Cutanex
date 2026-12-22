@@ -155,7 +155,7 @@ export default function App() {
         </header>
         <aside className="flex items-start gap-3 bg-card border border-border rounded-xl p-4 mb-6 text-sm text-muted-foreground">
           <ShieldCheck className="shrink-0 mt-0.5 text-foreground" size={19}/>
-          <div><p className="font-medium text-foreground mb-1">Research mode — not a diagnosis</p><p>Preview locally. With your permission, Run analysis sends a de-identified dermoscopy image to the server for model scores.</p></div>
+          <div><p className="font-medium text-foreground mb-1">Research mode — not a diagnosis</p><p>Only Fed-ISIC reference images are supported. Do not submit personal photos or pictures of rashes.</p></div>
         </aside>
         {error&&<p role="alert" className="mb-6 rounded-lg text-red-300 border border-red-500/30 bg-red-500/10 p-4 text-sm">{error}</p>}
         <AnimatePresence mode="wait">

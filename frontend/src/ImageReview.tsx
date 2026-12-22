@@ -77,7 +77,7 @@ export default function ImageReview(){
     <section className="bg-card border border-border rounded-2xl p-6 text-sm">
       <h2 className="font-medium pb-4 border-b border-border">Image checks</h2>
       {item?<div className="py-4 space-y-3"><p>Original size · {item.width} × {item.height} px</p><p>Average brightness · {item.brightness}%</p><p className="text-zinc-300">{item.warning||'Image decoded successfully.'}</p></div>:<p className="py-5 text-zinc-400">Choose an image to check its dimensions and brightness on this device.</p>}
-      <ResearchResult item={item}/>
+      <ResearchResult key={item?.id} item={item}/>
       <h3 className="font-medium py-4 border-t border-border">Local dataset review · {queue.length}/10</h3>
       <p className="text-zinc-400 mb-3">Export before switching tabs or leaving. The JSON includes JPEG copies up to 1280 px without original metadata. Keep it private. Images need expert labels before training.</p>
       {queue.map((q,i)=><div key={q.id} className="flex items-center gap-3 py-2"><img className="size-10 object-cover rounded" alt="" src={q.image}/><button className="underline text-left" onClick={()=>{++request.current;setBusy(false);setItem(q);setConsent(false);setNote('')}}>Open image {i+1} · Unverified</button><button aria-label={'Remove image '+(i+1)} className="ml-auto p-2" onClick={()=>{setQueue(queue.filter(x=>x.id!==q.id));setNote('')}}><Trash2 size={16}/></button></div>)}
