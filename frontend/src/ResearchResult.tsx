@@ -1,7 +1,9 @@
 import {useState} from 'react'
+import {ImageOff} from 'lucide-react'
 const labels=['Melanoma','Melanocytic nevus','Basal cell carcinoma','Actinic keratosis','Benign keratosis','Dermatofibroma','Vascular lesion','Squamous cell carcinoma']
 type Photo={image:string,id:string,warning:string}
-export default function ResearchResult({item}:{item:Photo|null}){
+export default function ResearchResult({item,onChoose}:{item:Photo|null,onChoose:()=>void}){
+  const [noMatch,setNoMatch]=useState(false)
   const [pending,setPending]=useState(false)
   const [error,setError]=useState('')
   const [allowed,setAllowed]=useState('')
@@ -17,12 +19,26 @@ export default function ResearchResult({item}:{item:Photo|null}){
       const body=Uint8Array.from(encoded,ch=>ch.charCodeAt(0))
       const r=await fetch('/api/research/scan',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'image/jpeg','X-Research-Consent':'yes'},body,signal:controller.signal})
       const data=await r.json().catch(()=>({}))
+      if(r.status===422 && (r.headers.get('X-Scan-Status')==='no-reference-match' || data.detail?.startsWith?.('Unable to classify. No close match'))){
+        setNoMatch(true)
+        return
+      }
       if(!r.ok)throw Error(r.status===401?'Session expired. Sign in again.':typeof data.detail==='string'?data.detail:'Server unavailable. Try again.')
       if(!Array.isArray(data.scores)||data.scores.length!==8||!data.scores.every(Number.isFinite))throw Error('Invalid model response.')
       setResults(old=>({...old,[item.id]:data.scores}))
     }catch(e){setError(e instanceof Error&&e.name!=='AbortError'?e.message:'Request timed out. Please try again.')}
     finally{clearTimeout(timeout);setPending(false)}
   }
+  if(item&&noMatch)return <div className="border-t border-border py-4">
+    <div className="rounded-xl border border-zinc-700 bg-black p-4 space-y-3">
+      <div role="status" className="space-y-2">
+        <h3 className="flex items-center gap-2 text-base font-semibold"><ImageOff size={18} aria-hidden="true" className="text-amber-200"/>No matching image found</h3>
+        <p className="text-zinc-300">This image doesn’t closely match any sample in the Fed-ISIC research set. CutaneX couldn’t classify it.</p>
+        <p className="text-amber-200">No disease assessment was made. This does not rule out a skin condition.</p>
+      </div>
+      <button type="button" onClick={onChoose} className="w-full rounded-lg bg-white py-3 px-3 text-sm font-medium text-black">Choose another research image</button>
+    </div>
+  </div>
   const ranks=item&&results[item.id]?.map((score,i)=>({score,label:labels[i]})).sort((a,b)=>b.score-a.score)
   return <div className="space-y-3 border-t border-border py-4">
     <h3 className="font-medium">Research result</h3>

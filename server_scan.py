@@ -79,7 +79,8 @@ def analyze(payload):
                 raise HTTPException(422,"Use a research image between 224 and 1280 pixels on each side.")
             image = ImageOps.exif_transpose(src).convert("RGB")
             if not matches_reference(image):
-                raise HTTPException(422, "Unable to classify. No close match in the Fed-ISIC research set. Ordinary photos and rashes are unsupported. No disease assessment was made.")
+                raise HTTPException(422, "Unable to classify. No close match in the Fed-ISIC research set. Ordinary photos and rashes are unsupported. No disease assessment was made.",
+                                    headers={"X-Scan-Status": "no-reference-match"})
             image = image.resize((224,224),Image.Resampling.BICUBIC)
             x = np.asarray(image,dtype=np.float32)/255.
     except (Image.DecompressionBombError, OSError, ValueError, SyntaxError):

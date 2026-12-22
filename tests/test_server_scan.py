@@ -36,7 +36,7 @@ class ResearchScanTests(TestCase):
                 with self.assertRaises(HTTPException) as err:
                     analyze(out.getvalue())
                 self.assertEqual(err.exception.status_code,422)
-                self.assertIn("Unable to classify",err.exception.detail)
+                self.assertEqual(err.exception.headers["X-Scan-Status"], "no-reference-match")
             model.assert_not_called()
             out = io.BytesIO()
             image.save(out, "JPEG", quality=94)
