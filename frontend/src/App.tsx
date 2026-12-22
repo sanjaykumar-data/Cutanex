@@ -97,7 +97,7 @@ function LoginScreen({ onLogin, initialError, resetToken }: { onLogin: () => voi
         <p className="mt-7 text-center text-sm text-zinc-400">{mode==='login'?<>Don't have an account? <button onClick={()=>changeMode('signup')} className="text-white hover:underline">Sign up</button></>:<>Back to <button onClick={()=>changeMode('login')} className="text-white hover:underline">Sign in</button></>}</p>
         <div className="mt-8 pt-5 border-t border-zinc-800 text-xs leading-relaxed text-zinc-400">
           <div className="flex items-center justify-center gap-2 mb-2"><ShieldCheck size={15}/> Educational research prototype</div>
-          <p className="text-center">Check research images locally or explore fictional cases. CutaneX does not diagnose skin conditions or collect patient images.</p>
+          <p className="text-center">Compare authorized dermoscopy samples or explore fictional cases. For non-commercial research only.</p>
           <p className="mt-2 text-center">Your account email is used for sign-in; sample research cases are not personal health records.</p>
         </div>
       </motion.div>
@@ -155,7 +155,7 @@ export default function App() {
         </header>
         <aside className="flex items-start gap-3 bg-card border border-border rounded-xl p-4 mb-6 text-sm text-muted-foreground">
           <ShieldCheck className="shrink-0 mt-0.5 text-foreground" size={19}/>
-          <div><p className="font-medium text-foreground mb-1">Research mode — not a diagnosis</p><p>Check de-identified research images on this device. No files are sent to CutaneX. Optional local model scores are for research only.</p></div>
+          <div><p className="font-medium text-foreground mb-1">Research mode — not a diagnosis</p><p>Preview locally. With your permission, Run analysis sends a de-identified dermoscopy image to the server for model scores.</p></div>
         </aside>
         {error&&<p role="alert" className="mb-6 rounded-lg text-red-300 border border-red-500/30 bg-red-500/10 p-4 text-sm">{error}</p>}
         <AnimatePresence mode="wait">
@@ -181,7 +181,7 @@ export default function App() {
             </div>}
           </motion.section>}
         </AnimatePresence>
-        <footer className="text-xs text-muted-foreground mt-8 text-center">CutaneX · {status?.version || 'Research prototype'} · Image checks stay on your device.</footer>
+        <footer className="text-xs text-muted-foreground mt-8 text-center">CutaneX · {status?.version || 'Research prototype'} · Research only · No patient diagnosis.</footer>
       </div>
     </main>
   )

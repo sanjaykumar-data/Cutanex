@@ -8,6 +8,8 @@ from database import User, get_engine
 from research_demo import demo_result, model_status
 
 app = FastAPI(title="CutaneX Research API", docs_url=None, redoc_url=None, openapi_url=None)
+from server_scan import router as scan_router
+app.include_router(scan_router)
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
 
 @app.middleware("http")

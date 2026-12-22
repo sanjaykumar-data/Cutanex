@@ -10,7 +10,6 @@
   "dependencies": {
     "lucide-react": "0.487.0",
     "motion": "12.23.24",
-    "onnxruntime-web": "^1.22.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "tw-animate-css": "1.3.8"
