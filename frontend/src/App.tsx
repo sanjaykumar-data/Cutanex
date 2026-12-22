@@ -138,28 +138,24 @@ export default function App() {
   if(session==='loading') return <main className="min-h-screen flex items-center justify-center bg-black text-zinc-400" role="status"><Activity className="mr-2 w-5 h-5 motion-safe:animate-spin"/>Checking your session…</main>
   if(session==='signed-out') return <LoginScreen onLogin={refreshSession} initialError={authError} resetToken={resetToken}/>
   return (
-    <main className="min-h-screen bg-background text-foreground flex flex-col items-center py-12 md:py-20 px-5 font-sans">
+    <main className="min-h-screen bg-background text-foreground flex flex-col items-center py-6 md:py-12 px-4 font-sans">
       <div className="w-full max-w-5xl">
-        <header className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
+        <header className="relative flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div>
             <div className="flex items-center gap-3 mb-2"><div className="w-8 h-8 rounded bg-foreground flex items-center justify-center text-background"><Activity className="w-5 h-5"/></div><h1 className="text-3xl font-medium tracking-tight">CutaneX</h1></div>
-            <p className="text-muted-foreground text-sm tracking-wide uppercase">Dermatology research workspace</p>
+            <p className="text-muted-foreground text-xs sm:text-sm tracking-wide uppercase">Dermatology research workspace</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex bg-card border border-border p-1 rounded-xl" role="group" aria-label="Research tools">
-              {(['imaging','symptoms'] as const).map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);setError('')}} className={'flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg '+(tab===t?'bg-foreground text-background':'text-muted-foreground hover:text-foreground')}>{t==='imaging'?<FileText size={16}/>:<ActivitySquare size={16}/>}
-              {t==='imaging'?'Visual Scan':'Symptom Matrix'}</button>)}
+            <div className="flex w-full md:w-auto bg-card border border-border p-1 rounded-xl" role="group" aria-label="Research tools">
+              {(['imaging','symptoms'] as const).map(t=><button key={t} aria-pressed={tab===t} onClick={()=>{setTab(t);setError('')}} className={'flex flex-1 md:flex-none justify-center items-center gap-1.5 px-2 sm:px-4 py-3 text-sm font-medium rounded-lg '+(tab===t?'bg-foreground text-background':'text-muted-foreground hover:text-foreground')}>{t==='imaging'?<FileText size={16}/>:<ActivitySquare size={16}/>}
+              {t==='imaging'?'Photo check':'Symptom demo'}</button>)}
             </div>
-            <button onClick={logout} className="text-sm text-muted-foreground hover:text-white px-4 py-2 border border-border rounded-xl bg-card">Logout</button>
+            <button onClick={logout} className="absolute right-0 top-0 md:static text-sm text-muted-foreground hover:text-white px-4 py-2 border border-border rounded-xl bg-card">Logout</button>
           </div>
         </header>
-        <aside className="flex items-start gap-3 bg-card border border-border rounded-xl p-4 mb-6 text-sm text-muted-foreground">
-          <ShieldCheck className="shrink-0 mt-0.5 text-foreground" size={19}/>
-          <div><p className="font-medium text-foreground mb-1">Research mode — not a diagnosis</p><p>Check de-identified research images only. The demo scores known Fed-ISIC samples. It cannot tell whether a photo shows skin or a disease.</p></div>
-        </aside>
         {error&&<p role="alert" className="mb-6 rounded-lg text-red-300 border border-red-500/30 bg-red-500/10 p-4 text-sm">{error}</p>}
         <AnimatePresence>
-          <motion.div hidden={tab!=='imaging'} key="imaging" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}} className={tab==='imaging'?'grid grid-cols-1 md:grid-cols-2 gap-6':'hidden'}>
+          <motion.div hidden={tab!=='imaging'} key="imaging" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}} className={tab==='imaging'?'space-y-4':'hidden'}>
             <ImageReview/>
           </motion.div>{tab==='symptoms'&&<motion.section key="symptoms" initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} exit={{opacity:0}} className="bg-card border border-border rounded-2xl p-6 md:p-10">
             <h2 className="text-xl font-medium mb-2">Symptom Matrix — fictional cases</h2>
@@ -181,7 +177,7 @@ export default function App() {
             </div>}
           </motion.section>}
         </AnimatePresence>
-        <footer className="text-xs text-muted-foreground mt-8 text-center">CutaneX · {tab==='imaging'?'Visual Scan':status?.version || 'Research prototype'} · Research only · No patient diagnosis.</footer>
+        <footer className="text-xs text-muted-foreground mt-8 text-center">CutaneX · {tab==='imaging'?'Photo check':status?.version || 'Research prototype'} · Research only · No patient diagnosis.</footer>
       </div>
     </main>
   )
